@@ -1,0 +1,16 @@
+node_modules
+npm-debug.log*
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+public
+test
+docs
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+.prettierrc.json
+.prettierignore

@@ -1,0 +1,55 @@
+# Local stack: Postgres, a one-off migrate job, then the app
+# Run with `docker compose up -d`, expects ../bridge-frontend beside this repo
+
+# Settings shared by migrate and app (compose ignores top-level keys starting with x-)
+x-app: &app
+  image: bridge:local
+  platform: linux/amd64 # same CPU type as Fargate
+  build:
+    context: .
+    additional_contexts:
+      web: ../bridge-frontend # the Dockerfile copies the web app from here
+  environment:
+    PORT: "3000"
+    AWS_REGION_NAME: eu-west-1
+    DATABASE_URL: postgres://bridge:bridge@db:5432/bridge
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bridge
+      POSTGRES_PASSWORD: bridge
+      POSTGRES_DB: bridge
+    ports:
+      - "5433:5432" # 5433 avoids clashing with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bridge -d bridge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Migrations run as their own job, never inside app startup
+  migrate:
+    <<: *app
+    command: ["npm", "run", "migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    ports:
+      - "3000:3000"
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata: # named volumes are declared here
