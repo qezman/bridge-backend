@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # fast checks that need nothing but Node
   checks:
     runs-on: ubuntu-latest
     steps:
@@ -28,37 +29,38 @@ jobs:
       - run: npm test
       - run: npm run format:check
 
-# the real image against real Postgres, the same way you run it locally
-stack:
-  needs: checks
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v5
-      with:
-        path: bridge-backend
-              # compose builds with ../bridge-frontend, so check it out beside this repo
-    - uses: actions/checkout@v5
-      with:
-        repository: qezman/bridge-frontend
-        token: ${{ secrets.BRIDGE_REPOS_TOKEN }}
-        path: bridge-frontend
-    - uses: actions/setup-node@v5
-      with:
-        node-version: 22
-        cache: npm
-        cache-dependency-path: bridge-backend/package-lock.json
-    - name: Start the stack
-      run: |
-        docker compose up -d --build
-        curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/health
-    - name: Prove idempotency
-      working-directory: bridge-backend
-      env:
-        DATABASE_URL: postgresql://bridge:bridge@localhost:5433/bridge
+  # the real image against real Postgres, the same way you run it locally
+  stack:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: bridge-backend
+      # compose builds with ../bridge-frontend, so check it out beside this repo
+      - uses: actions/checkout@v5
+        with:
+          repository: qezman/bridge-frontend
+          token: ${{ secrets.BRIDGE_REPOS_TOKEN }}
+          path: bridge-frontend
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bridge-backend/package-lock.json
+      - name: Start the stack
+        working-directory: bridge-backend
+        run: |
+          docker compose up -d --build
+          curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/health
+      - name: Prove idempotency
+        working-directory: bridge-backend
+        env:
+          DATABASE_URL: postgres://bridge:bridge@localhost:5433/bridge
         run: |
           npm ci
           npm run test:idempotency
-    - name: Show the stack's logs
-      if: failure()
-      working-directory: bridge-backend
-      run: docker compose logs
+      - name: Show the stack's logs
+        if: failure()
+        working-directory: bridge-backend
+        run: docker compose logs
